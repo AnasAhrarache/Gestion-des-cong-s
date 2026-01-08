@@ -1,0 +1,206 @@
+# Miniprojet N° 2 – Gestion  des congés
+
+### Sujet : Réalisation d’un Système de gestion des congés
+
+Une petite entreprise de services (10 à 15 employé·e·s) souhaite mieux organiser la gestion des congés. Jusqu’à présent, tout se fait par échanges d’e‑mails et un fichier Excel peu fiable. La direction veut une application en **Python** (en mode console ou simple interface texte) pour gérer les demandes de congé, **avec persistance des données dans une base SQLite**.
+
+L’objectif n’est pas d’avoir une application complète de production, mais un **prototype orienté objet** bien structuré, qui illustre les concepts de POO en Python (classes, encapsulation, héritage, polymorphisme, etc.) et l’accès à une base de données relationnelle simple.
+
+---
+
+### Modèle de données (base SQLite)
+
+Vous utiliserez une base de données SQLite (un simple fichier, par exemple `conges.db`) contenant au minimum les tables suivantes :
+
+1. **Table `employes`**
+    - `id` (INTEGER, PRIMARY KEY, AUTOINCREMENT)
+    - `matricule` (TEXT, UNIQUE, non nul) — identifiant "métier" de l’employé·e
+    - `nom` (TEXT, non nul)
+    - `prenom` (TEXT, non nul)
+    - `service` (TEXT) — par exemple : "Comptabilité", "Informatique", "RH" …
+    - `solde_conges` (INTEGER, non nul) — nombre de jours disponibles
+2. **Table `demandes_conge`**
+    - `id` (INTEGER, PRIMARY KEY, AUTOINCREMENT)
+    - `employe_id` (INTEGER, non nul, FOREIGN KEY vers `employes(id)`)
+    - `date_debut` (TEXT, non nul, format ISO simple : `YYYY-MM-DD`)
+    - `date_fin` (TEXT, non nul, format ISO simple : `YYYY-MM-DD`)
+    - `type_conge` (TEXT, non nul) — valeurs possibles : `"Annuel"`, `"Exceptionnel"`, `"Maladie"`
+    - `statut` (TEXT, non nul) — valeurs possibles : `"En attente"`, `"Accepté"`, `"Refusé"`
+    - `commentaire` (TEXT, optionnel)
+3. *(Optionnel)* **Table `utilisateurs` ou `responsables`** pour représenter les personnes ayant le droit de valider les demandes (ou vous pouvez simplifier en supposant un seul responsable RH côté application).
+
+> Vous devez fournir dans votre code Python la partie initialisation de la base (création des tables si elles n’existent pas).
+> 
+
+---
+
+### Rappel : connexion à une base SQLite en Python
+
+Vous utiliserez le module standard `sqlite3`.
+
+Exemple minimal de connexion et d’exécution d’une requête :
+
+```python
+import sqlite3
+
+# Connexion (crée le fichier s'il n'existe pas)
+conn = sqlite3.connect("conges.db")
+
+# Pour obtenir des lignes sous forme de dictionnaires (optionnel mais pratique)
+conn.row_factory = sqlite3.Row
+
+cursor = conn.cursor()
+
+# Exemple de création de table
+cursor.execute(
+    """
+    CREATE TABLE IF NOT EXISTS employes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        matricule TEXT UNIQUE NOT NULL,
+        nom TEXT NOT NULL,
+        prenom TEXT NOT NULL,
+        service TEXT,
+        solde_conges INTEGER NOT NULL
+    )
+    """
+)
+
+# Validation des modifications
+conn.commit()
+
+# Exemple d'insertion paramétrée
+cursor.execute(
+    "INSERT INTO employes (matricule, nom, prenom, service, solde_conges) VALUES (?, ?, ?, ?, ?)",
+    ("E001", "Dupont", "Ali", "Informatique", 22)
+)
+conn.commit()
+
+# Exemple de lecture
+cursor.execute("SELECT * FROM employes")
+for row in cursor.fetchall():
+    print(row["matricule"], row["nom"], row["solde_conges"])
+
+# Fermeture de la connexion
+conn.close()
+```
+
+Dans votre projet, encapsulez ces accès à la base dans des classes/méthodes dédiées (par exemple une classe `GestionConges` ou une couche "DAO").
+
+---
+
+### Contexte fonctionnel
+
+L’entreprise veut pouvoir :
+
+1. **Enregistrer les employé·e·s**
+    - Chaque employé·e a : un identifiant, un matricule, un nom, un prénom, un service et un solde initial de jours de congé (ex. 22 jours / an).
+    - Ces informations sont **stockées dans la table `employes`**.
+2. **Saisir des demandes de congé**
+    - Une demande contient au minimum : l’employé·e concerné·e (`employe_id`), une date de début, une date de fin, un type de congé et un statut.
+    - Les demandes sont **enregistrées dans la table `demandes_conge`** avec le statut initial `"En attente"`.
+3. **Contrôler le solde des congés**
+    - Lorsqu’une demande est acceptée, le nombre de jours est décompté du solde de l’employé·e dans la table `employes`.
+    - Si la demande dépasse le solde disponible, elle doit être **refusée automatiquement** ou marquée comme invalide.
+4. **Lister les demandes**
+    - Possibilité d’afficher, via des requêtes SQL ou via des méthodes Python :
+        - toutes les demandes d’un employé donné,
+        - toutes les demandes en attente,
+        - toutes les demandes acceptées/refusées.
+5. **Simuler le rôle du responsable RH**
+    - Une personne (profil "Responsable RH") peut **valider ou refuser** les demandes en attente.
+    - Lors de la validation, le solde est mis à jour dans la base de données.
+
+---
+
+### Contraintes et orientations techniques (POO Python + SQLite)
+
+Le miniprojet doit :
+
+1. **Utiliser la POO de manière claire**
+    - Définir au minimum des classes comme : `Employe`, `DemandeConge`, `GestionConges` (ou équivalent), avec des **attributs privés ou protégés** et des **méthodes d’accès** si nécessaire.
+    - Illustrer l’**encapsulation** (attributs non accessibles directement, méthodes pour modifier l’état).
+2. **Illustrer l’héritage et le polymorphisme**
+    - Par exemple, définir plusieurs sous‑classes de type de congé : `CongeAnnuel`, `CongeExceptionnel`, `CongeMaladie` héritant d’une classe de base `Conge` ou `DemandeConge`.
+    - Surcharger éventuellement une méthode (ex. calcul du nombre de jours décomptés, règles spécifiques selon le type de congé).
+3. **Gérer les erreurs et les cas particuliers**
+    - Vérifier que la date de fin est postérieure à la date de début.
+    - Gérer le cas où l’employé·e n’existe pas (erreur de clé étrangère ou vérification préalable).
+    - Gérer le cas où le solde est insuffisant.
+    - Gérer les erreurs de connexion ou d’exécution SQL de manière propre (try/except).
+4. **Utiliser SQLite pour la persistance**
+    - Toutes les informations sur les employé·e·s et les demandes de congé doivent être **stockées et relues** depuis la base `conges.db`.
+    - Vous devez séparer autant que possible :
+        - la **logique métier** (classes métier : employé, demande),
+        - la **logique d’accès aux données** (fonctions/méthodes qui font les requêtes SQL),
+        - la **logique d’interface** (menus, affichage console).
+5. **Interface en mode console**
+    - L’interface peut être en mode console (menu texte) mais doit être **claire et utilisable**.
+
+---
+
+### Tâches proposées
+
+1. **Conception des classes et du modèle de données**
+    - Proposer un **diagramme simple de classes** (même sous forme textuelle) listant les principales classes, attributs et méthodes.
+    - Proposer le **schéma SQL** des tables sous forme d’instructions `CREATE TABLE`.
+    - Justifier les relations d’héritage choisies.
+2. **Implémentation de base (POO + SQLite)**
+    - Implémenter en Python :
+        - la classe `Employe` (avec gestion du solde de congés),
+        - la ou les classes liées aux demandes de congé,
+        - une classe ou un module de gestion centrale (`GestionConges`) jouant le rôle de "service" applicatif et point d’accès à la base SQLite.
+    - Implémenter les fonctions/méthodes pour :
+        - créer les tables si nécessaire,
+        - insérer / mettre à jour / lire les données.
+3. **Scénario de test minimal**
+    - Écrire un petit script de démonstration qui :
+        1. initialise la base (création des tables),
+        2. crée quelques employé·e·s avec des soldes différents,
+        3. crée plusieurs demandes de congé (valides et invalides) en base,
+        4. fait intervenir le/la responsable RH pour accepter ou refuser ces demandes (mise à jour du statut en base et du solde dans `employes`),
+        5. affiche le solde final de chaque employé·e et l’historique de ses demandes à partir des données stockées en base.
+4. **Menu interactif (optionnel mais recommandé)**
+    - Mettre en place un menu texte permettant à l’utilisateur de :
+        - ajouter un employé (insertion dans `employes`),
+        - créer une nouvelle demande de congé (insertion dans `demandes_conge`),
+        - lister les demandes par filtre (requêtes `SELECT`),
+        - traiter les demandes en attente (mise à jour statut + solde).
+
+---
+
+### Questions de réflexion (à rendre avec le code)
+
+1. **Encapsulation et intégrité des données**
+    
+    a. Quels attributs avez‑vous choisi de rendre privés ou protégés dans vos classes ?
+    
+    b. Donnez un exemple de méthode qui protège l’intégrité des données (par exemple, empêcher un solde négatif) et expliquez comment cela se combine avec les mises à jour en base.
+    
+2. **Choix de l’héritage**
+    
+    a. Pourquoi avez‑vous choisi d’utiliser (ou non) une hiérarchie de classes pour les types de congé ?
+    
+    b. Donnez un exemple de méthode polymorphe dans votre modèle (même signature, comportement différent) et indiquez comment les données associées sont stockées dans la table `demandes_conge`.
+    
+3. **Conception de la classe de gestion et couche d’accès aux données**
+    
+    a. Quelles sont les responsabilités principales de la classe `GestionConges` (ou équivalent) ?
+    
+    b. Citez au moins un exemple de méthode qui ne devrait pas appartenir à la classe `Employe` mais à la classe de gestion (ou à une couche DAO), et justifiez.
+    
+    c. Expliquez comment vous avez organisé les méthodes liées aux requêtes SQL pour éviter de les mélanger avec la logique métier.
+    
+4. **Évolutivité du système**
+    
+    a. Comment pourriez‑vous adapter votre modèle si, à l’avenir, l’entreprise souhaite gérer d’autres types d’absences (formation, télétravail, mission) ?
+    
+    b. Quelles modifications seraient nécessaires au niveau :
+    
+    - du modèle objet,
+    - du schéma de base de données,
+    - du code Python d’accès aux données ?
+5. **Lien avec les concepts du cours**
+    
+    a. Identifiez dans votre code au moins un exemple concret de : encapsulation, héritage, polymorphisme, et éventuellement abstraction.
+    
+    b. Expliquez en quelques lignes comment ce miniprojet illustre l’intérêt de la POO dans un contexte d’entreprise réel **et** comment l’usage de SQLite renforce le réalisme de la solution.
